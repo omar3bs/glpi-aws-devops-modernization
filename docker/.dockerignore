@@ -1,12 +1,15 @@
-# Exclude everything by default
-**
 
-# Include required build files
+**
 !Dockerfile
 !.dockerignore
+
 !apache/
 !apache/glpi.conf
+
 !php/
 !php/glpi.ini
+
 !scripts/
 !scripts/entrypoint.sh
+!scripts/cron.sh
+!scripts/healthcheck.sh

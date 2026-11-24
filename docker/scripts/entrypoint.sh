@@ -1,12 +1,10 @@
 #!/bin/sh
-
 set -eu
 
 cd /var/www/glpi
 
 echo "[GLPI] Starting container initialization..."
 
-# Validate required environment variables
 : "${DB_HOST:?DB_HOST is required}"
 : "${DB_NAME:?DB_NAME is required}"
 : "${DB_USER:?DB_USER is required}"
@@ -14,6 +12,18 @@ echo "[GLPI] Starting container initialization..."
 
 DB_PORT="${DB_PORT:-3306}"
 GLPI_AUTO_INSTALL="${GLPI_AUTO_INSTALL:-false}"
+
+# Determine container role
+if [ "$#" -eq 0 ]; then
+    set -- apache2-foreground
+fi
+
+if [ "$1" = "/usr/local/bin/glpi-cron.sh" ]; then
+    echo "[GLPI] Container role: Scheduler"
+    GLPI_AUTO_INSTALL=false
+else
+    echo "[GLPI] Container role: Web"
+fi
 
 # Wait for database connectivity
 echo "[GLPI] Waiting for database connection..."
@@ -23,6 +33,7 @@ max_attempts=30
 
 until php -r '
 mysqli_report(MYSQLI_REPORT_OFF);
+
 $db = @new mysqli(
     getenv("DB_HOST"),
     getenv("DB_USER"),
@@ -30,8 +41,10 @@ $db = @new mysqli(
     getenv("DB_NAME"),
     (int)(getenv("DB_PORT") ?: 3306)
 );
+
 exit($db->connect_errno ? 1 : 0);
 '; do
+
     attempt=$((attempt + 1))
 
     if [ "$attempt" -ge "$max_attempts" ]; then
@@ -41,11 +54,12 @@ exit($db->connect_errno ? 1 : 0);
 
     echo "[GLPI] Database unavailable. Retry $attempt/$max_attempts"
     sleep 5
+
 done
 
 echo "[GLPI] Database connection successful!"
 
-# Check whether the database contains tables
+# Check database contents
 TABLE_COUNT=$(php -r '
 $db = new mysqli(
     getenv("DB_HOST"),
@@ -101,7 +115,7 @@ else
 
 fi
 
-# Restrict sensitive configuration file permissions
+# Secure configuration files
 echo "[GLPI] Securing configuration files..."
 
 chmod 640 "$CONFIG_FILE" "$KEY_FILE"
@@ -110,8 +124,9 @@ if [ -f config/oauth.pem ]; then
     chmod 640 config/oauth.pem
 fi
 
-# Start the web server
 echo "[GLPI] Initialization complete."
-echo "[GLPI] Starting Apache..."
 
-exec apache2-foreground
+# Execute the requested container command
+echo "[GLPI] Starting: $*"
+
+exec "$@"

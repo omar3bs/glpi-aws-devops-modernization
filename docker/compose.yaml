@@ -1,3 +1,4 @@
+
 name: glpi-modernization
 
 services:
@@ -28,6 +29,44 @@ services:
 
     depends_on:
       glpi-db:
+        condition: service_healthy
+
+    
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/glpi-healthcheck.sh"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 300s
+
+
+  glpi-cron:
+    image: glpi-custom:dev
+    restart: unless-stopped
+    init: true
+
+    command: ["/usr/local/bin/glpi-cron.sh"]
+
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Database password required}
+      TZ: ${TZ:-UTC}
+      GLPI_AUTO_INSTALL: "false"
+      CRON_INTERVAL: "60"
+
+    volumes:
+      - glpi_config:/var/www/glpi/config
+      - glpi_files:/var/www/glpi/files
+      - glpi_plugins:/var/www/glpi/plugins
+      - glpi_marketplace:/var/www/glpi/marketplace
+
+    depends_on:
+      glpi-db:
+        condition: service_healthy
+      glpi:
         condition: service_healthy
 
     networks:
