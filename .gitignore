@@ -38,3 +38,10 @@ Thumbs.db
 /docker/glpi-share/
 /docker/glpi-share.zip
 *.tar
+
+# Local Terraform plans and generated output
+**/tfplan
+terraform-plan.txt
+
+# Backup files
+*.bak

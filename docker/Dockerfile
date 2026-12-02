@@ -1,6 +1,5 @@
 
-FROM php:8.5.12-apache-trixie@sha256:08af36df144462d84c7f16190557eec06cb9f656882685610b712a15eec54d46
-
+FROM php:8.5.13-apache-trixie@sha256:0110f2cd5f4d58417afc7340b22c4ddcce54e970b87c03a6c77259b07b47c325
 LABEL org.opencontainers.image.title="GLPI AWS Modernization"
 LABEL org.opencontainers.image.description="Unofficial GLPI container for automated cloud deployments"
 LABEL org.opencontainers.image.source="https://github.com/omar3bs/glpi-aws-devops-modernization"
@@ -33,6 +32,19 @@ RUN curl -fsSL --retry 3 \
     && echo "${GLPI_SHA256}  /tmp/glpi.tgz" | sha256sum -c - \
     && tar -xzf /tmp/glpi.tgz --strip-components=1 -C /var/www/glpi \
     && rm /tmp/glpi.tgz
+RUN set -eu; \
+    runtime="/var/www/glpi/src/DBmysql.php"; \
+    installer="/var/www/glpi/src/Glpi/Console/Database/InstallCommand.php"; \
+    configurator="/var/www/glpi/src/Glpi/Console/Database/AbstractConfigureCommand.php"; \
+    grep -Fq '$this->dbh->ssl_set(' "$runtime"; \
+    grep -Fq '$mysqli->ssl_set(' "$installer"; \
+    grep -Fq '$mysqli->ssl_set(' "$configurator"; \
+    sed -i '/\$this->dbh->ssl_set(/i\            $this->dbh->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, true);' "$runtime"; \
+    sed -i '/\$mysqli->ssl_set(/i\            $mysqli->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, true);' "$installer"; \
+    sed -i '/\$mysqli->ssl_set(/i\            $mysqli->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, true);' "$configurator"; \
+    test "$(grep -Fc 'MYSQLI_OPT_SSL_VERIFY_SERVER_CERT' "$runtime")" -eq 1; \
+    test "$(grep -Fc 'MYSQLI_OPT_SSL_VERIFY_SERVER_CERT' "$installer")" -eq 1; \
+    test "$(grep -Fc 'MYSQLI_OPT_SSL_VERIFY_SERVER_CERT' "$configurator")" -eq 1
 
 RUN chown -R root:root /var/www/glpi \
     && chown -R www-data:www-data \
@@ -48,6 +60,7 @@ RUN a2enmod rewrite \
     && a2ensite glpi.conf
 
 COPY php/glpi.ini /usr/local/etc/php/conf.d/99-glpi.ini
+COPY certs/eu-north-1-bundle.pem /etc/ssl/certs/rds-ca-bundle.pem
 
 RUN sed -i 's/Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
     && mkdir -p /var/run/apache2 /var/lock/apache2 \

@@ -30,13 +30,17 @@ mysqli_report(MYSQLI_REPORT_OFF);
 
 $db = mysqli_init();
 $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 3);
+$db->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, true);
+$db->ssl_set(null, null, getenv("DB_SSL_CA") ?: "/etc/ssl/certs/rds-ca-bundle.pem", null, null);
 
 $connected = @$db->real_connect(
     getenv("DB_HOST"),
     getenv("DB_USER"),
     getenv("DB_PASSWORD"),
     getenv("DB_NAME"),
-    (int)(getenv("DB_PORT") ?: 3306)
+    (int)(getenv("DB_PORT") ?: 3306),
+    null,
+    MYSQLI_CLIENT_SSL
 );
 
 if (!$connected) {
@@ -49,7 +53,7 @@ $db->close();
 
 exit($result ? 0 : 1);
 '; then
-    echo "[HEALTH] ERROR: Database check failed."
+    echo "[HEALTH] ERROR: Secure database check failed."
     exit 1
 fi
 
