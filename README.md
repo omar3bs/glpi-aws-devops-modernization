@@ -4,55 +4,27 @@
 
 # 
 
-# A containerized deployment of GLPI 12.0.2 on AWS using Docker, Terraform, Amazon ECS Fargate, and managed AWS services.
+# A containerized deployment of \*\*GLPI 12.0.2 on AWS\*\*, built with Docker, Terraform, and Amazon ECS Fargate.
 
 # 
 
-# This project demonstrates how a traditional GLPI IT Service Management application can be modernized into a modular, cloud-hosted architecture with persistent storage, private networking, and infrastructure as code.
+# This project demonstrates the modernization of a traditional IT Service Management (ITSM) application into a cloud-hosted architecture using infrastructure as code, containerization, managed database services, persistent storage, and private networking.
 
 # 
 
-# \## Project Overview
+# \*\*Project status:\*\* Successfully deployed and tested. AWS infrastructure has since been destroyed to avoid ongoing costs. The source code, Terraform configuration, documentation, and deployment evidence remain available in this repository.
 
 # 
 
-# The application runs as a custom Docker container deployed through Amazon ECS Fargate.
-
-# 
-
-# Terraform provisions the AWS infrastructure using reusable modules. Application data is stored on Amazon EFS, the database runs on Amazon RDS MariaDB, and container images are stored in Amazon ECR.
-
-# 
-
-# \## Implemented Capabilities
-
-# 
-
-# \- Custom GLPI Docker image.
-
-# \- Amazon ECR image repository.
-
-# \- Amazon ECS Fargate deployment.
-
-# \- Application Load Balancer for application access.
-
-# \- Amazon RDS MariaDB database.
-
-# \- Amazon EFS persistent application storage.
-
-# \- AWS Secrets Manager integration for database credentials.
-
-# \- CloudWatch application logging.
-
-# \- Private subnets and VPC endpoints.
-
-# \- Modular Terraform infrastructure.
-
-# \- S3 remote Terraform state with native state locking.
+# \---
 
 # 
 
 # \## Architecture
+
+# 
+
+# The application was deployed as a custom Docker container running on Amazon ECS Fargate.
 
 # 
 
@@ -98,19 +70,59 @@
 
 # 
 
-# \## Network Design
+# \### Architecture components
 
 # 
 
-# \- Public subnets host the Application Load Balancer.
+# | Component | Purpose |
 
-# \- Private subnets host ECS tasks and the database.
+# |---|---|
 
-# \- Security groups control communication between application components.
+# | Amazon ECS Fargate | Runs the GLPI application container |
 
-# \- VPC endpoints provide private connectivity to supported AWS services.
+# | Amazon ECR | Stores the custom Docker image |
 
-# \- No NAT Gateway was used in the deployed architecture.
+# | Application Load Balancer | Provides application access |
+
+# | Amazon RDS MariaDB | Stores application database data |
+
+# | Amazon EFS | Provides persistent application storage |
+
+# | AWS Secrets Manager | Stores database credentials |
+
+# | Amazon CloudWatch | Collects application logs |
+
+# | VPC Endpoints | Enables private connectivity to supported AWS services |
+
+# | Terraform | Provisions and manages infrastructure |
+
+# 
+
+# \## Implemented Capabilities
+
+# 
+
+# \- Custom GLPI 12.0.2 Docker image.
+
+# \- Amazon ECR image repository.
+
+# \- Amazon ECS Fargate deployment.
+
+# \- Application Load Balancer integration.
+
+# \- Amazon RDS MariaDB database.
+
+# \- Amazon EFS persistent storage.
+
+# \- AWS Secrets Manager integration.
+
+# \- CloudWatch application logging.
+
+# \- Private subnets and VPC endpoints.
+
+# \- Modular Terraform infrastructure.
+
+# \- S3 remote Terraform state with native S3 state locking.
 
 # 
 
@@ -118,7 +130,7 @@
 
 # 
 
-# | Component | Technology |
+# | Category | Technology |
 
 # |---|---|
 
@@ -140,7 +152,7 @@
 
 # | Load balancing | Application Load Balancer |
 
-# | Secrets | AWS Secrets Manager |
+# | Secrets management | AWS Secrets Manager |
 
 # | Logging | Amazon CloudWatch Logs |
 
@@ -150,11 +162,31 @@
 
 # 
 
+# \## AWS Network Design
+
+# 
+
+# The deployed architecture used a VPC with public and private subnets.
+
+# 
+
+# \- Public subnets hosted the Application Load Balancer.
+
+# \- Private subnets hosted ECS tasks and the database.
+
+# \- Security groups controlled communication between application components.
+
+# \- VPC endpoints provided private connectivity to supported AWS services.
+
+# \- No NAT Gateway was used in the deployed architecture.
+
+# 
+
 # \## Terraform Infrastructure
 
 # 
 
-# The infrastructure is organized into eight reusable modules.
+# The Terraform configuration is organized into eight reusable modules.
 
 # 
 
@@ -162,25 +194,25 @@
 
 # |---|---|
 
-# | networking | VPC, subnets, and routing |
+# | `networking` | VPC, subnets, and routing |
 
-# | security | Security groups and access controls |
+# | `security` | Security groups and access controls |
 
-# | alb | Application Load Balancer and target group |
+# | `alb` | Application Load Balancer and target group |
 
-# | database | RDS MariaDB |
+# | `database` | RDS MariaDB |
 
-# | efs | Persistent storage and access points |
+# | `efs` | Persistent storage and access points |
 
-# | ecr | Container image repository |
+# | `ecr` | Container image repository |
 
-# | ecs | ECS cluster, task definition, and service |
+# | `ecs` | ECS cluster, task definition, and service |
 
-# | vpc-endpoints | Private AWS service connectivity |
+# | `vpc-endpoints` | Private AWS service connectivity |
 
 # 
 
-# \### Environment Configuration
+# \### Environment configuration
 
 # 
 
@@ -208,7 +240,7 @@
 
 # 
 
-# \### Terraform State Bootstrap
+# \### Terraform state bootstrap
 
 # 
 
@@ -238,7 +270,7 @@
 
 # 
 
-# \*\*Note:\*\* The original remote state bucket and its associated resources were deleted during final AWS cleanup. A new backend must be provisioned before reusing the remote-state configuration.
+# \*\*Cleanup note:\*\* The original remote state bucket and its associated resources were deleted during final AWS cleanup. A new backend must be provisioned before reusing the remote-state configuration.
 
 # 
 
@@ -276,7 +308,7 @@
 
 # 
 
-# See \[Container Design](docs/container-design.md) for further details.
+# See \[Container Design](docs/container-design.md) for additional implementation details.
 
 # 
 
@@ -288,9 +320,13 @@
 
 # 
 
-# \- GLPI configuration: `/var/www/glpi/config`
+# | GLPI directory | Purpose |
 
-# \- GLPI files: `/var/www/glpi/files`
+# |---|---|
+
+# | `/var/www/glpi/config` | Application configuration |
+
+# | `/var/www/glpi/files` | Application files and data |
 
 # 
 
@@ -306,7 +342,7 @@
 
 # 
 
-# Security considerations implemented in this project include:
+# Security considerations implemented in this project included:
 
 # 
 
@@ -358,7 +394,7 @@
 
 # 
 
-# Terraform configuration is maintained in the repository. Review all plans before applying infrastructure changes.
+# Terraform configuration is maintained in this repository. Execution plans should always be reviewed before applying infrastructure changes.
 
 # 
 
@@ -450,11 +486,11 @@
 
 # 
 
-# \- Docker image and container configuration.
+# \- Custom Docker image and container configuration.
 
-# \- Terraform infrastructure modules.
+# \- Reusable Terraform infrastructure modules.
 
-# \- AWS development deployment.
+# \- AWS development environment deployment.
 
 # \- ECR image publishing.
 
@@ -462,9 +498,11 @@
 
 # \- RDS, EFS, ALB, and VPC endpoint integration.
 
+# \- Deployment testing and evidence collection.
+
 # 
 
-# \### Not Implemented
+# \### Not implemented
 
 # 
 
@@ -476,11 +514,11 @@
 
 # 
 
-# The repository includes a production environment directory, but this does not mean a production deployment has been completed.
+# The repository includes a production environment directory, but a production deployment has not been completed.
 
 # 
 
-# \## Project Evidence
+# \## Deployment Evidence
 
 # 
 
@@ -488,7 +526,7 @@
 
 # 
 
-# \### 1. GLPI Application Dashboard
+# \### GLPI Application Dashboard
 
 # 
 
@@ -496,7 +534,7 @@
 
 # 
 
-# \### 2. AWS ECS Service Health
+# \### ECS Service Health
 
 # 
 
@@ -504,7 +542,7 @@
 
 # 
 
-# \### 3. Application Load Balancer Target Health
+# \### Application Load Balancer Target Health
 
 # 
 
@@ -512,7 +550,7 @@
 
 # 
 
-# \### 4. RDS Database
+# \### RDS Database
 
 # 
 
@@ -556,15 +594,11 @@
 
 # 
 
-# \## Cleanup
+# \## AWS Cleanup
 
 # 
 
-# The AWS development environment was successfully deployed and tested.
-
-# 
-
-# After capturing deployment evidence, all project AWS infrastructure was destroyed to avoid ongoing infrastructure costs.
+# After capturing deployment evidence and validating the application, the project infrastructure was destroyed.
 
 # 
 
@@ -590,19 +624,15 @@
 
 # 
 
-# AWS resource checks were performed across all 17 enabled regions.
+# AWS resource checks were performed across all 17 enabled regions. No remaining GLPI project resources were found in the audited resource categories.
 
 # 
 
-# No remaining GLPI project resources were found in the audited resource categories.
+# The separate resume website resources were preserved.
 
 # 
 
-# The resume website resources were preserved.
-
-# 
-
-# \*\*Current status:\*\* No GLPI AWS infrastructure is currently deployed. The Terraform configuration and deployment documentation remain in GitHub.
+# \*\*Current status:\*\* No GLPI AWS infrastructure is currently deployed. The Terraform configuration, Docker files, deployment documentation, and evidence remain in GitHub.
 
 # 
 
@@ -610,7 +640,7 @@
 
 # 
 
-# This project demonstrates practical skills in:
+# This project demonstrates practical experience with:
 
 # 
 
@@ -636,9 +666,9 @@
 
 # \*\*Project:\*\* GLPI AWS DevOps Modernization  
 
-# \*\*Repository:\*\* https://github.com/omar3bs/glpi-aws-devops-modernization  
+# \*\*Repository:\*\* \[omar3bs/glpi-aws-devops-modernization](https://github.com/omar3bs/glpi-aws-devops-modernization)  
 
-# \*\*Original AWS Region:\*\* eu-north-1
+# \*\*Original AWS Region:\*\* `eu-north-1`
 
 
 
