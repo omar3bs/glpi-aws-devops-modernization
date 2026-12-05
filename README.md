@@ -1,832 +1,348 @@
-# 
+# GLPI on AWS — DevOps Modernization
 
-# <p align="center">
+![AWS](https://img.shields.io/badge/AWS-Cloud%20Infrastructure-orange?logo=amazonaws)
+![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?logo=terraform)
+![Docker](https://img.shields.io/badge/Container-Docker-2496ED?logo=docker)
+![GLPI](https://img.shields.io/badge/Application-GLPI%2012.0.2-4A90E2)
+
+**Modernizing a manually deployed GLPI environment into a containerized, infrastructure-as-code AWS architecture.**
+
+This project demonstrates the migration of GLPI from a traditional virtual-machine deployment to an AWS architecture built with Docker, Amazon ECS Fargate, Terraform, Amazon RDS, Amazon EFS, and an Application Load Balancer.
+
+The goal was to make application deployment more repeatable, improve infrastructure management, and apply cloud-native practices to a real application.
 
-# &#x20; <h1 align="center">GLPI AWS DevOps Modernization</h1>
+> **Project status:** The AWS deployment was successfully demonstrated. The deployed infrastructure was subsequently destroyed to avoid ongoing AWS costs. The source code, Terraform modules, and deployment evidence are retained in this repository.
 
-# &#x20; <p align="center">
+---
 
-# &#x20;   Modernizing a traditional ITSM application into a containerized AWS deployment using Docker, Terraform, and Amazon ECS Fargate.
+## Table of Contents
 
-# &#x20; </p>
+- [Project Background](#project-background)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [Infrastructure Components](#infrastructure-components)
+- [Docker Implementation](#docker-implementation)
+- [Terraform Structure](#terraform-structure)
+- [Security and Reliability](#security-and-reliability)
+- [Deployment Evidence](#deployment-evidence)
+- [Engineering Challenges and Decisions](#engineering-challenges-and-decisions)
+- [Scheduler Status](#scheduler-status)
+- [Deployment and Cleanup](#deployment-and-cleanup)
+- [Future Improvements](#future-improvements)
 
-# &#x20; <p align="center">
+## Project Background
 
-# &#x20;   <img src="https://img.shields.io/badge/AWS-Cloud-orange?logo=amazonaws" alt="AWS">
+The original GLPI environment was deployed manually on a virtual machine. While functional, this approach involved multiple manual configuration steps and made rebuilding the environment less straightforward.
 
-# &#x20;   <img src="https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform" alt="Terraform">
+The modernization focused on:
 
-# &#x20;   <img src="https://img.shields.io/badge/Docker-Containers-2496ED?logo=docker" alt="Docker">
+1. Packaging GLPI into a custom Docker image.
+2. Automating application initialization and database configuration.
+3. Provisioning AWS infrastructure using reusable Terraform modules.
+4. Running GLPI on Amazon ECS with AWS Fargate.
+5. Separating application files and configuration into persistent EFS storage.
+6. Using Amazon RDS for managed database hosting.
+7. Applying secure database connectivity and AWS networking practices.
 
-# &#x20;   <img src="https://img.shields.io/badge/GLPI-12.0.2-2C8EBB" alt="GLPI">
+The result was a working GLPI deployment accessible through an Application Load Balancer.
 
-# &#x20;   <img src="https://img.shields.io/badge/Amazon-ECS%20Fargate-FF9900?logo=amazonaws" alt="ECS">
+## Architecture
 
-# &#x20; </p>
+```mermaid
+flowchart TD
+    U[Users / Internet] --> ALB[Application Load Balancer]
+    ALB --> ECS[ECS Fargate - GLPI Web Container]
+    ECS --> RDS[(Amazon RDS MariaDB)]
+    ECS --> EFS1[(EFS - GLPI Files)]
+    ECS --> EFS2[(EFS - GLPI Configuration)]
+    ECR[Amazon ECR] --> ECS
+    SM[AWS Secrets Manager] --> ECS
+    ECS --> CW[Amazon CloudWatch Logs]
+```
 
-# </p>
+The deployed environment was hosted in AWS Europe (Stockholm), `eu-north-1`.
 
-# 
+### Network design
 
-# <p align="center">
+- Public-facing Application Load Balancer.
+- Private subnets for ECS workloads.
+- Private database connectivity.
+- Security groups controlling communication between the application, database, and load balancer.
+- VPC endpoints for supported AWS service connectivity.
 
-# &#x20; <img src="docs/evidence/glpi-dashboard.png" alt="GLPI Application Dashboard" width="850">
+The ECS service ran without a public IP address.
 
-# </p>
+## Technology Stack
 
-# 
+| Category | Technology |
+|---|---|
+| Cloud provider | AWS |
+| Infrastructure as Code | Terraform |
+| Containerization | Docker |
+| Container orchestration | Amazon ECS |
+| Compute | AWS Fargate |
+| Container registry | Amazon ECR |
+| Database | Amazon RDS MariaDB |
+| Persistent storage | Amazon EFS |
+| Load balancing | Application Load Balancer |
+| Secrets management | AWS Secrets Manager |
+| Monitoring and logs | Amazon CloudWatch |
+| Networking | VPC, subnets, security groups, VPC endpoints |
+| Application | GLPI 12.0.2 |
+| Container runtime | PHP 8.5 / Apache |
 
-# \---
+## Infrastructure Components
 
-# 
+### Amazon ECS and Fargate
 
-# \## Table of Contents
+GLPI was deployed as a containerized application using ECS Fargate.
 
-# 
+The ECS service used:
 
-# \- \[Overview](#overview)
+- A dedicated ECS cluster.
+- An ECS task definition.
+- Private subnet placement.
+- Security groups.
+- Application Load Balancer integration.
+- CloudWatch log configuration.
+- Secrets Manager integration for database credentials.
 
-# \- \[Project Objectives](#project-objectives)
+### Amazon RDS
 
-# \- \[Traditional Deployment vs. AWS Modernization](#traditional-deployment-vs-aws-modernization)
+MariaDB was deployed using Amazon RDS rather than running the database inside the application container.
 
-# \- \[Architecture](#architecture)
+Database credentials were retrieved through AWS Secrets Manager. The application used TLS-protected database connections with certificate verification.
 
-# \- \[Technology Stack](#technology-stack)
+### Amazon EFS
 
-# \- \[Infrastructure as Code](#infrastructure-as-code)
+EFS provided persistent storage outside the container lifecycle.
 
-# \- \[Container Engineering](#container-engineering)
+Two separate EFS access points were configured:
 
-# \- \[Networking and Security](#networking-and-security)
+- GLPI application files.
+- GLPI configuration.
 
-# \- \[Persistent Storage](#persistent-storage)
+This allowed application data and configuration to persist independently of the ECS container.
 
-# \- \[Deployment Workflow](#deployment-workflow)
+### Amazon ECR
 
-# \- \[Deployment Evidence](#deployment-evidence)
+A custom GLPI image was stored in Amazon ECR and referenced by the ECS task definition.
 
-# \- \[Implementation Scope](#implementation-scope)
+### Application Load Balancer
 
-# \- \[Cost Management and Cleanup](#cost-management-and-cleanup)
+The ALB provided the public entry point to the application and forwarded traffic to the ECS service on port 8080.
 
-# \- \[Repository Structure](#repository-structure)
+## Docker Implementation
 
-# \- \[Skills Demonstrated](#skills-demonstrated)
+A custom Docker image was created using the PHP Apache base image.
 
-# 
+The Docker implementation includes:
 
-# \---
+- GLPI 12.0.2 installation from the official release archive.
+- SHA-256 verification of the downloaded GLPI archive.
+- Required PHP extensions.
+- Custom Apache configuration.
+- PHP configuration.
+- AWS RDS CA certificate.
+- Custom container entrypoint.
+- Scheduler script.
+- Application health-check script.
 
-# 
+### Automated initialization
 
-# \## Overview
+The custom entrypoint handles application startup.
 
-# 
+Its responsibilities include:
 
-# This project demonstrates the modernization of \*\*GLPI 12.0.2\*\*, an open-source IT Service Management (ITSM) platform, by migrating its deployment into a containerized AWS architecture.
+1. Validating required database environment variables.
+2. Checking the availability of the RDS CA certificate.
+3. Waiting for a successful database connection.
+4. Verifying the database installation state.
+5. Performing an initial GLPI installation when enabled.
+6. Preserving existing installations.
+7. Securing GLPI configuration files.
+8. Starting the requested container process.
 
-# 
+The initialization logic also refuses to overwrite inconsistent installation states.
 
-# The application was packaged into a custom Docker image and deployed using Amazon ECS Fargate. Terraform was used to provision the supporting cloud infrastructure through reusable modules.
+### Container health checks
 
-# 
+A custom health-check script verifies:
 
-# The architecture integrates managed AWS services for database hosting, persistent storage, container image management, secrets management, and application logging.
+- HTTP availability.
+- Required GLPI configuration files.
+- Database connectivity.
+- Successful database query execution.
 
-# 
+The script is included in the image. The current ECS task definition does not configure it as an ECS container health check.
 
-# The deployment was successfully tested before the AWS infrastructure was destroyed to avoid ongoing costs.
+## Terraform Structure
 
-# 
+The infrastructure was organized into reusable Terraform modules.
 
-# \### Project Highlights
+```text
+terraform/
+├── bootstrap/
+├── environments/
+│   ├── dev/
+│   └── prod/
+└── modules/
+    ├── alb/
+    ├── database/
+    ├── ecr/
+    ├── ecs/
+    ├── efs/
+    ├── networking/
+    ├── security/
+    └── vpc-endpoints/
+```
 
-# 
+### Module responsibilities
 
-# \- Custom GLPI Docker image.
+| Module | Responsibility |
+|---|---|
+| networking | VPC, subnets, and networking resources |
+| security | Security groups and access control |
+| ecr | Container image repository |
+| database | RDS MariaDB |
+| efs | Persistent file and configuration storage |
+| alb | Application Load Balancer and target group |
+| ecs | ECS cluster, task definition, and service |
+| vpc-endpoints | Private connectivity to supported AWS services |
 
-# \- Infrastructure provisioned using modular Terraform.
+The development environment consumes these modules to create the application infrastructure.
 
-# \- Amazon ECS Fargate application deployment.
+The Terraform configuration includes an S3 backend design with state encryption and S3-native state locking.
 
-# \- Amazon ECR container image repository.
+> **Backend note:** The remote state bucket was deleted during the final AWS cleanup. The repository retains the infrastructure code, but the original remote backend must be provisioned again before using that configuration.
 
-# \- Application Load Balancer.
+## Security and Reliability
 
-# \- Amazon RDS MariaDB.
+### Database security
 
-# \- Amazon EFS persistent storage.
+- Database credentials supplied through AWS Secrets Manager.
+- TLS-enabled MySQL connections.
+- RDS CA certificate included in the custom image.
+- Server certificate verification enabled in the application connection logic.
 
-# \- AWS Secrets Manager integration.
+### AWS security
 
-# \- CloudWatch logging.
+- ECS tasks deployed in private subnets.
+- No public IP assigned to ECS tasks.
+- Security groups controlling application and database communication.
+- IAM execution role with permission to retrieve the required database secret.
+- EFS transit encryption enabled.
 
-# \- Private subnets and VPC endpoints.
+### Container security and reliability
 
-# \- Deployment evidence captured from the running AWS environment.
+- GLPI archive checksum verification.
+- Non-root container execution using `www-data`.
+- Configuration file permission hardening.
+- Database readiness checks before application startup.
+- Persistent storage separated from the container filesystem.
 
-# 
+## Deployment Evidence
 
-# \## Project Objectives
+The following screenshots were captured during the successful AWS deployment.
 
-# 
+### GLPI application
 
-# The main objectives were to:
+The application dashboard was accessible through the Application Load Balancer.
 
-# 
+![GLPI Dashboard](docs/evidence/glpi-dashboard.png)
 
-# 1\. Containerize an existing GLPI application.
+### ECS service health
 
-# 2\. Design a modular and reusable Terraform infrastructure.
+The ECS service successfully ran its Fargate tasks.
 
-# 3\. Deploy the application using Amazon ECS Fargate.
+![ECS Service Health](docs/evidence/ecs-service-health.png)
 
-# 4\. Separate application, database, and persistent storage components.
+### Application Load Balancer
 
-# 5\. Implement private networking and security controls.
+The ALB target group showed healthy application targets.
 
-# 6\. Use managed AWS services to reduce infrastructure administration.
+![ALB Target Health](docs/evidence/alb-target-health.png)
 
-# 7\. Document the deployment and preserve the infrastructure as a reusable blueprint.
+### RDS database
 
-# 
+The managed database instance was provisioned and available.
 
-# \## Traditional Deployment vs. AWS Modernization
+![RDS Database](docs/evidence/rds-database.png)
 
-# 
+## Engineering Challenges and Decisions
 
-# | Area | Traditional Deployment | Modernized Architecture |
+### Moving from manual deployment to containers
 
-# |---|---|---|
+**Challenge:** A manually configured GLPI environment is difficult to reproduce consistently.
 
-# | Application | Manually installed GLPI | Custom Docker container |
+**Approach:** Created a custom Docker image and automated the initialization process through an entrypoint script.
 
-# | Infrastructure | Manually configured server | Terraform-managed AWS resources |
+### Database readiness and initialization
 
-# | Application hosting | Individual server | Amazon ECS Fargate |
+**Challenge:** The application must not start its installation process before the database is ready.
 
-# | Database | Locally managed database | Amazon RDS MariaDB |
+**Approach:** Added database connection retries and explicit checks for existing installation state.
 
-# | Storage | Local filesystem | Amazon EFS |
+### Secure database connectivity
 
-# | Container images | Not applicable | Amazon ECR |
+**Challenge:** Database communication needed to use TLS with certificate verification.
 
-# | Application access | Server-based access | Application Load Balancer |
+**Approach:** Included the RDS CA bundle and configured the PHP MySQL connection logic to verify the server certificate.
 
-# | Credentials | Local configuration | AWS Secrets Manager |
+### Persistent application data
 
-# | Logging | Server logs | CloudWatch Logs |
+**Challenge:** Container filesystems are not suitable as the only storage location for application data that must survive container replacement.
 
-# 
+**Approach:** Used separate EFS access points for GLPI files and configuration.
 
-# \## Architecture
+### Managing infrastructure cost
 
-# 
+**Challenge:** Keeping a complete ECS, RDS, EFS, and networking environment running can generate ongoing AWS costs.
 
-# The deployed architecture was hosted in AWS Europe (Stockholm), `eu-north-1`.
+**Approach:** After capturing deployment evidence and verifying the project, the deployed infrastructure was destroyed. The repository and screenshots were retained for demonstration and future deployment.
 
-# 
+## Scheduler Status
 
-# \### Architecture Diagram
+A custom GLPI scheduler script is included in the Docker image.
 
-# 
+The script executes GLPI automatic actions using:
 
-# ```mermaid
+```bash
+php front/cron.php
+```
 
-# flowchart TD
+The Docker entrypoint supports a scheduler container role when launched with the scheduler script as its command.
 
-# &#x20;   U\[Users] --> ALB\[Application Load Balancer]
+**Current implementation status:** The scheduler script is included and prepared, but the Terraform ECS module currently provisions only the GLPI web service. A separate ECS scheduler task or service has not yet been deployed.
 
-# 
+## Deployment and Cleanup
 
-# &#x20;   subgraph AWS\["AWS - eu-north-1"]
+The project was successfully deployed to AWS in the `eu-north-1` region.
 
-# &#x20;       subgraph Public\["Public Subnets"]
+The deployed environment was subsequently removed to avoid ongoing infrastructure costs.
 
-# &#x20;           ALB
+The cleanup included the Terraform-managed application infrastructure, the ECR repository, and the remote Terraform state bucket and its stored versions.
 
-# &#x20;       end
+The GitHub repository, source code, Terraform modules, and deployment screenshots were preserved.
 
-# 
+The project can therefore be reviewed without maintaining an active AWS environment.
 
-# &#x20;       subgraph Private\["Private Subnets"]
+## Future Improvements
 
-# &#x20;           ECS\[ECS Fargate Service]
+Potential next steps include:
 
-# &#x20;           RDS\[(RDS MariaDB)]
+- Deploying the GLPI scheduler as a separate ECS service or scheduled task.
+- Integrating the custom container health check into the ECS task definition.
+- Adding GitHub Actions for automated Terraform validation and Docker image builds.
+- Adding image vulnerability scanning.
+- Implementing a controlled deployment workflow for development and production.
+- Adding automated infrastructure tests.
+- Improving deployment documentation and operational runbooks.
 
-# &#x20;           EFS\[(Amazon EFS)]
+## Repository
 
-# &#x20;       end
+**GitHub:** [omar3bs/glpi-aws-devops-modernization](https://github.com/omar3bs/glpi-aws-devops-modernization)
 
-# 
+The repository contains the Docker implementation, Terraform modules, environment configuration, scripts, and deployment evidence.
 
-# &#x20;       ECR\[Amazon ECR] --> ECS
-
-# &#x20;       ALB --> ECS
-
-# 
-
-# &#x20;       ECS --> RDS
-
-# &#x20;       ECS --> EFS
-
-# &#x20;       ECS --> CW\[CloudWatch Logs]
-
-# &#x20;       ECS --> SM\[Secrets Manager]
-
-# 
-
-# &#x20;       ECS --> VPCE\[VPC Endpoints]
-
-# &#x20;       VPCE --> S3\[S3 Gateway Endpoint]
-
-# &#x20;   end
-
-# ```
-
-# 
-
-# \### Architecture Components
-
-# 
-
-# | Component | Responsibility |
-
-# |---|---|
-
-# | Application Load Balancer | Application traffic distribution |
-
-# | ECS Fargate | Runs the GLPI application container |
-
-# | Amazon ECR | Stores the custom container image |
-
-# | Amazon RDS MariaDB | Application database |
-
-# | Amazon EFS | Persistent application storage |
-
-# | Secrets Manager | Database credential management |
-
-# | CloudWatch Logs | Application logging |
-
-# | VPC Endpoints | Private connectivity to supported AWS services |
-
-# 
-
-# \## Technology Stack
-
-# 
-
-# | Category | Technology |
-
-# |---|---|
-
-# | ITSM Application | GLPI 12.0.2 |
-
-# | Containerization | Docker |
-
-# | Container Registry | Amazon ECR |
-
-# | Container Orchestration | Amazon ECS Fargate |
-
-# | Web Server | Apache |
-
-# | Runtime | PHP 8.5.13 |
-
-# | Database | Amazon RDS MariaDB 11.8 series |
-
-# | Persistent Storage | Amazon EFS |
-
-# | Load Balancing | Application Load Balancer |
-
-# | Secrets Management | AWS Secrets Manager |
-
-# | Logging | Amazon CloudWatch |
-
-# | Infrastructure as Code | Terraform |
-
-# | Cloud Provider | AWS |
-
-# 
-
-# \## Infrastructure as Code
-
-# 
-
-# Terraform was used to provision the AWS environment through reusable modules.
-
-# 
-
-# \### Terraform Modules
-
-# 
-
-# | Module | Responsibility |
-
-# |---|---|
-
-# | `networking` | VPC, subnets, and routing |
-
-# | `security` | Security groups and access controls |
-
-# | `alb` | Application Load Balancer and target group |
-
-# | `database` | RDS MariaDB |
-
-# | `efs` | Persistent storage and access points |
-
-# | `ecr` | Container image repository |
-
-# | `ecs` | ECS cluster, task definition, and service |
-
-# | `vpc-endpoints` | Private AWS service connectivity |
-
-# 
-
-# \### Environment Structure
-
-# 
-
-# The development environment is located in:
-
-# 
-
-# `terraform/environments/dev/`
-
-# 
-
-# The repository also contains a production environment directory, but a production deployment was not completed.
-
-# 
-
-# \### Remote Terraform State
-
-# 
-
-# The original Terraform configuration used an Amazon S3 backend.
-
-# 
-
-# \- State key: `glpi/dev/terraform.tfstate`
-
-# \- Encryption: Enabled
-
-# \- Versioning: Enabled
-
-# \- State locking: Native S3 lockfile
-
-# \- Bootstrap configuration: `terraform/bootstrap/`
-
-# 
-
-# \*\*Cleanup note:\*\* The original state bucket and its stored versions were deleted during final AWS cleanup. A new backend must be provisioned before reusing the remote-state configuration.
-
-# 
-
-# \## Container Engineering
-
-# 
-
-# A custom Docker image was developed for GLPI 12.0.2.
-
-# 
-
-# The image was based on:
-
-# 
-
-# `php:8.5.13-apache-trixie`
-
-# 
-
-# \### Docker Implementation
-
-# 
-
-# The Dockerfile and supporting scripts implement:
-
-# 
-
-# \- Official GLPI release download.
-
-# \- SHA-256 release archive verification.
-
-# \- Required PHP extension installation.
-
-# \- Apache configuration on port 8080.
-
-# \- PHP configuration for GLPI.
-
-# \- Custom entrypoint script.
-
-# \- Cron integration.
-
-# \- Health-check script.
-
-# \- Non-root execution using `www-data`.
-
-# \- Database TLS certificate verification.
-
-# \- Base image pinned by digest.
-
-# 
-
-# The deployed ECS task used image tag `0.3.4`.
-
-# 
-
-# Additional details are available in \[Container Design](docs/container-design.md).
-
-# 
-
-# \## Networking and Security
-
-# 
-
-# The architecture used public and private subnets.
-
-# 
-
-# \### Networking
-
-# 
-
-# \- Public subnets hosted the Application Load Balancer.
-
-# \- Private subnets hosted ECS tasks and the database.
-
-# \- Security groups restricted communication between components.
-
-# \- VPC endpoints provided private connectivity to supported AWS services.
-
-# \- No NAT Gateway was used.
-
-# 
-
-# \### Security Measures
-
-# 
-
-# \- Private application and database subnets.
-
-# \- Security-group-based network restrictions.
-
-# \- Database credentials retrieved through Secrets Manager.
-
-# \- TLS certificate verification for database connections.
-
-# \- Encrypted RDS and EFS storage.
-
-# \- Non-root container execution.
-
-# \- SHA-256 verification of the GLPI release.
-
-# \- Pinned Docker base image digest.
-
-# \- Restricted public access to the Terraform state bucket.
-
-# \- Encrypted and versioned Terraform remote state.
-
-# 
-
-# \## Persistent Storage
-
-# 
-
-# Amazon EFS was used to provide persistent application storage independently of the ECS container lifecycle.
-
-# 
-
-# | Application Path | Purpose |
-
-# |---|---|
-
-# | `/var/www/glpi/config` | GLPI configuration |
-
-# | `/var/www/glpi/files` | GLPI application files |
-
-# 
-
-# Amazon RDS MariaDB hosted the application database separately.
-
-# 
-
-# EFS access points provided the required application storage paths.
-
-# 
-
-# \## Deployment Workflow
-
-# 
-
-# The original deployment followed these steps:
-
-# 
-
-# 1\. Build the custom GLPI Docker image.
-
-# 2\. Authenticate to Amazon ECR.
-
-# 3\. Push the image to the ECR repository.
-
-# 4\. Initialize the Terraform development environment.
-
-# 5\. Review the Terraform execution plan.
-
-# 6\. Provision AWS infrastructure.
-
-# 7\. Deploy the ECS task using the selected image tag.
-
-# 8\. Access the application through the Application Load Balancer.
-
-# 9\. Validate application and infrastructure health.
-
-# 
-
-# Terraform plans were reviewed before applying infrastructure changes.
-
-# 
-
-# \## Deployment Evidence
-
-# 
-
-# The following screenshots were captured during the successful AWS deployment, before infrastructure cleanup.
-
-# 
-
-# \### 1. GLPI Application Dashboard
-
-# 
-
-# !\[GLPI Dashboard](docs/evidence/glpi-dashboard.png)
-
-# 
-
-# \### 2. ECS Service Health
-
-# 
-
-# !\[ECS Service Health](docs/evidence/ecs-service-health.png)
-
-# 
-
-# \### 3. Application Load Balancer Target Health
-
-# 
-
-# !\[ALB Target Health](docs/evidence/alb-target-health.png)
-
-# 
-
-# \### 4. RDS Database
-
-# 
-
-# !\[RDS Database](docs/evidence/rds-database.png)
-
-# 
-
-# \## Implementation Scope
-
-# 
-
-# \### Implemented
-
-# 
-
-# \- Custom GLPI Docker image.
-
-# \- Terraform infrastructure modules.
-
-# \- AWS development environment deployment.
-
-# \- ECR image publishing.
-
-# \- ECS Fargate application deployment.
-
-# \- RDS MariaDB integration.
-
-# \- EFS persistent storage.
-
-# \- Application Load Balancer integration.
-
-# \- VPC endpoints.
-
-# \- Secrets Manager integration.
-
-# \- CloudWatch logging.
-
-# \- Deployment validation and evidence collection.
-
-# 
-
-# \### Not Implemented
-
-# 
-
-# \- Automated GitHub Actions CI/CD workflows.
-
-# \- A separate ECS scheduler service.
-
-# \- Production environment deployment.
-
-# 
-
-# These distinctions are intentional: the repository documents the actual implementation rather than claiming unfinished capabilities.
-
-# 
-
-# \## Cost Management and Cleanup
-
-# 
-
-# The deployed architecture used several AWS services that can incur charges while provisioned, including:
-
-# 
-
-# \- ECS Fargate.
-
-# \- Application Load Balancer.
-
-# \- RDS.
-
-# \- EFS.
-
-# \- VPC interface endpoints.
-
-# \- CloudWatch Logs.
-
-# \- ECR image storage.
-
-# 
-
-# After successful deployment testing and evidence collection, the development infrastructure was destroyed to avoid ongoing costs.
-
-# 
-
-# The cleanup included:
-
-# 
-
-# \- ECS resources.
-
-# \- Application Load Balancer.
-
-# \- RDS database.
-
-# \- EFS filesystem.
-
-# \- ECR repository.
-
-# \- VPC networking and endpoints.
-
-# \- CloudWatch log group.
-
-# \- Terraform remote state bucket and stored versions.
-
-# 
-
-# AWS resource checks were performed across all 17 enabled regions. No remaining GLPI project resources were found in the audited resource categories.
-
-# 
-
-# The separate resume website resources were preserved.
-
-# 
-
-# \*\*Current status:\*\* No GLPI AWS infrastructure is currently deployed. The Terraform configuration and Docker implementation remain available as a reusable project blueprint.
-
-# 
-
-# \## Repository Structure
-
-# 
-
-# ```text
-
-# .
-
-# ├── .github/
-
-# │   └── workflows/
-
-# ├── docker/
-
-# │   ├── apache/
-
-# │   ├── certs/
-
-# │   ├── php/
-
-# │   ├── scripts/
-
-# │   ├── Dockerfile
-
-# │   └── compose.yaml
-
-# ├── docs/
-
-# │   ├── architecture/
-
-# │   ├── evidence/
-
-# │   │   ├── alb-target-health.png
-
-# │   │   ├── ecs-service-health.png
-
-# │   │   ├── glpi-dashboard.png
-
-# │   │   └── rds-database.png
-
-# │   └── container-design.md
-
-# ├── legacy/
-
-# ├── scripts/
-
-# ├── terraform/
-
-# │   ├── bootstrap/
-
-# │   ├── environments/
-
-# │   │   ├── dev/
-
-# │   │   └── prod/
-
-# │   └── modules/
-
-# │       ├── alb/
-
-# │       ├── database/
-
-# │       ├── ecr/
-
-# │       ├── ecs/
-
-# │       ├── efs/
-
-# │       ├── networking/
-
-# │       ├── security/
-
-# │       └── vpc-endpoints/
-
-# └── README.md
-
-# ```
-
-# 
-
-# \## Skills Demonstrated
-
-# 
-
-# This project demonstrates practical experience with:
-
-# 
-
-# \- AWS cloud infrastructure design.
-
-# \- Terraform modules and infrastructure lifecycle management.
-
-# \- Docker image development.
-
-# \- Amazon ECS Fargate deployments.
-
-# \- Amazon ECR container image management.
-
-# \- AWS VPC networking and security.
-
-# \- Managed databases and persistent storage.
-
-# \- Secrets management.
-
-# \- Cloud troubleshooting.
-
-# \- Deployment validation and cost-conscious infrastructure cleanup.
-
-# 
-
-# \---
-
-# 
-
-# <p align="center">
-
-# &#x20; <b>GLPI AWS DevOps Modernization</b>
-
-# &#x20; <br>
-
-# &#x20; Built with Docker, Terraform, and AWS.
-
-# &#x20; <br><br>
-
-# &#x20; <a href="https://github.com/omar3bs/glpi-aws-devops-modernization">View Repository</a>
-
-# </p>
-
-
-
+**Key takeaway:** This project demonstrates practical experience modernizing an application deployment using Docker, Terraform, AWS networking, ECS Fargate, managed database services, persistent storage, secrets management, and infrastructure lifecycle management.
